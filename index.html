@@ -3,6 +3,8 @@
 <title>Trailpin offline map</title>
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
 <meta name="apple-mobile-web-app-capable" content="yes">
+<link rel="apple-touch-icon" href="icon.png">
+<link rel="icon" href="icon.png">
 <style>
 html,body{margin:0;height:100%;overflow:hidden;font:16px system-ui,sans-serif;color:#1c2b2a}
 canvas{position:fixed;inset:0;touch-action:none;background:#eef0e8}
@@ -27,11 +29,16 @@ nav{position:fixed;left:0;right:0;bottom:0;display:flex;background:#fff;padding:
 nav button{flex:1;box-shadow:none;border-radius:20px;margin:0 30px;padding:10px}
 nav button.on{background:#e8defa}
 #help{position:fixed;inset:0;z-index:9;background:#fff;padding:80px 28px}
+#bar{pointer-events:none}
+#bar button{pointer-events:auto}
+#note:empty{display:none}
+#list{max-height:45vh;overflow-y:auto}
+.zm{width:48px;height:48px;padding:0;font-size:24px;border-radius:50%}
 </style>
 <div id="help"><h2>Trailpin is not running</h2><p>This preview cannot run the app. Upload index.html and sw.js to GitHub Pages, then open that web link in Safari.</p></div>
 <canvas id="c"></canvas>
 <div id="top"><input id="q" placeholder="Search an address or street" autocomplete="off"><div id="chips"><button data-p="Home">🏠 Home</button><button data-p="Work">💼 Work</button><button data-c="food">🍴 Food</button><button data-c="park">🌲 Parks</button><button data-c="fuel">⛽ Gas</button></div><div id="list"></div></div><nav><button class="on" id="explore">Map</button><button id="saved">Saved</button></nav>
-<div id="bar"><div id="note"></div><button id="dir" aria-label="Directions">➤</button><button id="me" aria-label="My location">◎</button><button id="save">Save this area</button></div>
+<div id="bar"><div id="note"></div><button class="zm" id="zin" aria-label="Zoom in">+</button><button class="zm" id="zout" aria-label="Zoom out">−</button><button id="dir" aria-label="Directions">➤</button><button id="me" aria-label="My location">◎</button><button id="save">Save this area</button></div>
 <script>
 const $=i=>document.getElementById(i),x=c.getContext('2d');
 const mx=lon=>(lon+180)/360,my=lat=>(1-Math.asinh(Math.tan(lat*Math.PI/180))/Math.PI)/2;
@@ -39,7 +46,7 @@ const lonOf=X=>X*360-180,latOf=Y=>Math.atan(Math.sinh(Math.PI*(1-2*Y)))*180/Math
 let v={x:mx(-81.311),y:my(43.887),s:256*2**13},areas=[],pin=null,tiles=new Map(),gps=null,db,queued;
 $('help').remove();
 let marks={};try{marks=JSON.parse(localStorage.getItem('tpMarks'))||{}}catch(e){}
-const say=t=>$('note').textContent=t;
+let noteT;const say=(t,keep)=>{clearTimeout(noteT);$('note').textContent=t;if(!keep)noteT=setTimeout(()=>$('note').textContent='',3000)};
 function size(){c.width=innerWidth*devicePixelRatio;c.height=innerHeight*devicePixelRatio;c.style.width=innerWidth+'px';c.style.height=innerHeight+'px';draw()}
 function draw(){if(!queued)queued=requestAnimationFrame(render)}
 function render(){queued=0;const d=devicePixelRatio,w=innerWidth,h=innerHeight;x.setTransform(d,0,0,d,0,0);x.clearRect(0,0,w,h);
@@ -73,14 +80,18 @@ function render(){queued=0;const d=devicePixelRatio,w=innerWidth,h=innerHeight;x
  x.fillStyle='#555';x.font='11px system-ui';x.textAlign='left';x.fillText('Map data © OpenStreetMap contributors',8,h-(innerHeight>300?74:6));
 }
 /* pan and pinch */
-const pts=new Map();
-c.onpointerdown=e=>{c.setPointerCapture(e.pointerId);pts.set(e.pointerId,e);$('list').innerHTML='';$('q').blur()};
-c.onpointerup=c.onpointercancel=e=>pts.delete(e.pointerId);
 function zoom(f,px,py){const n=Math.max(256*2**8,Math.min(256*2**19,v.s*f)),dx=px-innerWidth/2,dy=py-innerHeight/2;v.x+=dx/v.s-dx/n;v.y+=dy/v.s-dy/n;v.s=n;draw()}
-c.onpointermove=e=>{const old=pts.get(e.pointerId);if(!old)return;
- if(pts.size===1){v.x-=(e.clientX-old.clientX)/v.s;v.y-=(e.clientY-old.clientY)/v.s;draw()}
- else if(pts.size===2){const o=[...pts.values()].find(p=>p!==old),d0=Math.hypot(old.clientX-o.clientX,old.clientY-o.clientY),d1=Math.hypot(e.clientX-o.clientX,e.clientY-o.clientY);if(d0)zoom(d1/d0,(e.clientX+o.clientX)/2,(e.clientY+o.clientY)/2)}
- pts.set(e.pointerId,e)};
+let T=[],mouse=null;
+const pts=e=>[...e.touches].map(t=>[t.clientX,t.clientY]);
+const start=e=>{e.preventDefault();T=pts(e);$('list').innerHTML='';$('q').blur()};
+c.addEventListener('touchstart',start,{passive:false});
+c.addEventListener('touchend',e=>T=pts(e));c.addEventListener('touchcancel',e=>T=pts(e));
+c.addEventListener('touchmove',e=>{e.preventDefault();const n=pts(e),mid=q=>q.length>1?[(q[0][0]+q[1][0])/2,(q[0][1]+q[1][1])/2]:q[0],far=q=>Math.hypot(q[0][0]-q[1][0],q[0][1]-q[1][1]);
+ if(n.length===T.length){const m0=mid(T),m1=mid(n);v.x-=(m1[0]-m0[0])/v.s;v.y-=(m1[1]-m0[1])/v.s;if(n.length>1&&far(T))zoom(far(n)/far(T),m1[0],m1[1]);draw()}T=n},{passive:false});
+document.addEventListener('gesturestart',e=>e.preventDefault());
+c.onmousedown=e=>{mouse=[e.clientX,e.clientY];$('list').innerHTML=''};onmouseup=()=>mouse=null;
+onmousemove=e=>{if(!mouse)return;v.x-=(e.clientX-mouse[0])/v.s;v.y-=(e.clientY-mouse[1])/v.s;mouse=[e.clientX,e.clientY];draw()};
+$('zin').onclick=()=>zoom(2,innerWidth/2,innerHeight/2);$('zout').onclick=()=>zoom(.5,innerWidth/2,innerHeight/2);
 c.onwheel=e=>zoom(e.deltaY<0?1.2:.83,e.clientX,e.clientY);
 /* storage */
 const open=indexedDB.open('trailpin',1);
@@ -91,7 +102,7 @@ $('save').onclick=async()=>{
  const w=innerWidth/v.s/2,h=innerHeight/v.s/2,b=[latOf(v.y+h),lonOf(v.x-w),latOf(v.y-h),lonOf(v.x+w)];
  if(b[3]-b[1]>.6||b[2]-b[0]>.6)return say('Area too big. Zoom in a bit.');
  if(!db)return say('Storage is not ready.');
- say('Downloading…');$('save').disabled=true;
+ say('Downloading…',1);$('save').disabled=true;
  const Q=`[out:json][timeout:90][bbox:${b}];(way[highway];way[natural=water];way[waterway=river];way[leisure=park];way[landuse~"^(forest|grass)$"];way[natural=wood];);out tags geom;(nwr["addr:housenumber"];node[place];nwr[amenity~"^(fuel|restaurant|fast_food|cafe)$"];nwr[leisure=park];);out tags center;`;
  try{
   const r=await fetch('https://overpass-api.de/api/interpreter',{method:'POST',body:new URLSearchParams({data:Q})});
@@ -121,12 +132,15 @@ function find(){const words=norm($('q').value).split(' ').filter(Boolean),out=[]
   for(const f of [...a.ways,...a.places])if(f.n&&!names.has(f.n)&&words.every(w=>norm(f.n).includes(w))){names.add(f.n);out.push({label:f.n,x:f.p?f.p[0]:f.x,y:f.p?f.p[1]:f.y})}}
  return out.slice(0,6)}
 function show(r){$('list').innerHTML='';for(const p of r){const d=document.createElement('div');d.textContent=p.label;d.onclick=()=>go(p);$('list').append(d)}}
-$('q').oninput=()=>show(find());
-$('q').onkeydown=async e=>{if(e.key!=='Enter')return;const r=find();if(r.length)return go(r[0]);
- if(!navigator.onLine)return say('Not in your saved areas.');
- try{const j=await(await fetch('https://nominatim.openstreetmap.org/search?format=json&limit=5&q='+encodeURIComponent($('q').value))).json();
-  if(!j.length)return say('No match found.');
-  show(j.map(p=>({label:p.display_name,x:mx(+p.lon),y:my(+p.lat)})))}catch(e){say('Online search failed.')}};
+let wait,seq=0;
+async function suggest(){const text=$('q').value.trim(),n=++seq;clearTimeout(wait);const local=find();show(local);
+ if(text.length<3||!navigator.onLine)return local;
+ try{const j=await(await fetch(`https://photon.komoot.io/api/?limit=6&lat=${latOf(v.y)}&lon=${lonOf(v.x)}&q=${encodeURIComponent(text)}`)).json();
+  if(n!==seq)return local;
+  const web=j.features.map(f=>{const p=f.properties,at=f.geometry.coordinates;return{label:[p.name,[p.housenumber,p.street].filter(Boolean).join(' '),p.city||p.county,p.state].filter(Boolean).join(', '),x:mx(at[0]),y:my(at[1])}});
+  const all=[...local,...web].slice(0,7);show(all);if(!all.length)say('No match found.');return all}catch(e){return local}}
+$('q').oninput=()=>{seq++;clearTimeout(wait);show(find());wait=setTimeout(suggest,350)};
+$('q').onkeydown=async e=>{if(e.key!=='Enter')return;const r=await suggest();if(r.length)go(r[0]);else say(navigator.onLine?'No match found.':'Not in your saved areas.')};
 $('me').onclick=()=>{if(!navigator.geolocation)return say('No location available.');navigator.geolocation.getCurrentPosition(p=>{gps={x:mx(p.coords.longitude),y:my(p.coords.latitude)};v.x=gps.x;v.y=gps.y;draw()},()=>say('Could not get your location.'),{enableHighAccuracy:true})};
 if('serviceWorker'in navigator)navigator.serviceWorker.register('sw.js');
 for(const el of document.querySelectorAll('[data-p]'))el.onclick=()=>{const n=el.dataset.p;if(marks[n])return go(marks[n]);const p=pin||gps;if(!p)return say('Search an address or tap My location first, then tap '+n);marks[n]={x:p.x,y:p.y};try{localStorage.setItem('tpMarks',JSON.stringify(marks))}catch(e){}say(n+' saved');draw()};
