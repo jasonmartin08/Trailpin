@@ -34,10 +34,15 @@ nav button.on{background:#e8defa}
 #note:empty{display:none}
 #list{max-height:45vh;overflow-y:auto}
 .zm{width:48px;height:48px;padding:0;font-size:24px;border-radius:50%}
+#bar{bottom:calc(30px + env(safe-area-inset-bottom))}
+#route{position:fixed;left:0;right:0;bottom:0;background:#fff;border-radius:18px 18px 0 0;box-shadow:0 -2px 10px #0003;padding:14px 18px calc(14px + env(safe-area-inset-bottom));max-height:34vh;overflow-y:auto;z-index:5}
+#route:empty{display:none}
+#route div{padding:7px 0;border-bottom:1px solid #eee}
 </style>
 <div id="help"><h2>Trailpin is not running</h2><p>This preview cannot run the app. Upload index.html and sw.js to GitHub Pages, then open that web link in Safari.</p></div>
 <canvas id="c"></canvas>
-<div id="top"><input id="q" placeholder="Search an address or street" autocomplete="off"><div id="chips"><button data-p="Home">🏠 Home</button><button data-p="Work">💼 Work</button><button data-c="food">🍴 Food</button><button data-c="park">🌲 Parks</button><button data-c="fuel">⛽ Gas</button></div><div id="list"></div></div><nav><button class="on" id="explore">Map</button><button id="saved">Saved</button></nav>
+<div id="route"></div>
+<div id="top"><input id="q" placeholder="Search an address or street" autocomplete="off"><div id="chips"><button data-p="Home">🏠 Home</button><button data-p="Work">💼 Work</button><button data-c="food">🍴 Food</button><button data-c="park">🌲 Parks</button><button data-c="fuel">⛽ Gas</button></div><div id="list"></div></div>
 <div id="bar"><div id="note"></div><button class="zm" id="zin" aria-label="Zoom in">+</button><button class="zm" id="zout" aria-label="Zoom out">−</button><button id="dir" aria-label="Directions">➤</button><button id="me" aria-label="My location">◎</button><button id="save">Save this area</button></div>
 <script>
 const $=i=>document.getElementById(i),x=c.getContext('2d');
@@ -56,11 +61,11 @@ function render(){queued=0;const d=devicePixelRatio,w=innerWidth,h=innerHeight;x
    if(i<0||j<0||i>=n||j>=n)continue;const u=`https://tile.openstreetmap.org/${tz}/${i}/${j}.png`;let t=tiles.get(u);
    if(!t){t=new Image();t.onload=draw;t.onerror=()=>setTimeout(()=>tiles.delete(u),5000);t.src=u;tiles.set(u,t);if(tiles.size>300)tiles.delete(tiles.keys().next().value)}
    if(t.complete&&t.naturalWidth)x.drawImage(t,X(i/n),Y(j/n),ts+.5,ts+.5)}}
- for(const a of areas)if(a.box){x.fillStyle='#e7f3e4';x.fillRect(X(a.box[0]),Y(a.box[1]),(a.box[2]-a.box[0])*v.s,(a.box[3]-a.box[1])*v.s)}
+ for(const a of areas)if(a.box&&z>=10){x.fillStyle='#e7f3e4';x.fillRect(X(a.box[0]),Y(a.box[1]),(a.box[2]-a.box[0])*v.s,(a.box[3]-a.box[1])*v.s)}
  const path=p=>{x.beginPath();for(let i=0;i<p.length;i+=2)i?x.lineTo(X(p[i]),Y(p[i+1])):x.moveTo(X(p[0]),Y(p[1]))};
  const seen=f=>X(f.b[2])>0&&X(f.b[0])<w&&Y(f.b[3])>0&&Y(f.b[1])<h;
  x.lineCap=x.lineJoin='round';
- for(const a of areas)for(const f of a.ways){if(!seen(f))continue;
+ for(const a of z<10?[]:areas)for(const f of a.ways){if(!seen(f))continue;
   if(f.k==='lake'||f.k==='park'){path(f.p);x.fillStyle=f.k==='park'?'#cdebc4':'#a5d4f3';x.fill();continue}
   if(f.k==='minor'&&z<13)continue;if(f.k==='path'&&z<15)continue;
   path(f.p);x.strokeStyle={river:'#a5d4f3',major:'#8f9cc4',mid:'#b9c3d6',minor:'#fff',path:'#b9a98c'}[f.k];
@@ -72,7 +77,8 @@ function render(){queued=0;const d=devicePixelRatio,w=innerWidth,h=innerHeight;x
  x.font='bold 11px system-ui';
  if(z>=11)for(const a of areas)for(const f of a.ways)if(f.r&&!used.has('#'+f.r)&&seen(f)){const i=(f.p.length>>2)*2,px=X(f.p[i]),py=Y(f.p[i+1]);if(px>0&&px<w&&py>0&&py<h){used.add('#'+f.r);const tw=x.measureText(f.r).width+10;x.fillStyle='#fff';x.strokeStyle='#444';x.lineWidth=1.5;x.fillRect(px-tw/2,py-9,tw,18);x.strokeRect(px-tw/2,py-9,tw,18);x.fillStyle='#222';x.fillText(f.r,px,py+4)}}
  if(z>=17)for(const a of areas)for(const p of a.addr)x.fillText(p.num,X(p.x),Y(p.y));
- for(const a of areas)for(const p of a.places){x.font='bold 15px system-ui';x.fillText(p.n,X(p.x),Y(p.y))}
+ const boxes=[];if(z>=11&&!navigator.onLine||z>=13)for(const a of areas)for(const p of a.places){x.font='bold 14px system-ui';const px=X(p.x),py=Y(p.y),half=x.measureText(p.n).width/2+4;if(boxes.some(q=>Math.abs(q[0]-px)<q[2]+half&&Math.abs(q[1]-py)<18))continue;boxes.push([px,py,half]);x.fillText(p.n,px,py)}
+ if(route){path(route.p);x.strokeStyle='#1a73e8';x.lineWidth=6;x.stroke()}
  const dot=(p,col,r)=>{x.beginPath();x.arc(X(p.x),Y(p.y),r,0,7);x.fillStyle=col;x.fill();x.lineWidth=3;x.strokeStyle='#fff';x.stroke()};
  if(gps){x.beginPath();x.arc(X(gps.x),Y(gps.y),22,0,7);x.fillStyle='#4285f433';x.fill();dot(gps,'#4285f4',8)}
  if(pin){const a=X(pin.x),b=Y(pin.y);x.fillStyle='#e8453c';x.beginPath();x.moveTo(a,b);x.bezierCurveTo(a-5,b-14,a-14,b-18,a-14,b-28);x.arc(a,b-28,14,Math.PI,0);x.bezierCurveTo(a+14,b-18,a+5,b-14,a,b);x.fill();x.beginPath();x.arc(a,b-28,5,0,7);x.fillStyle='#8c1d18';x.fill()}
@@ -126,27 +132,42 @@ $('save').onclick=async()=>{
 /* search */
 const norm=s=>s.toLowerCase().replace(/[.,]/g,'').replace(/\brd\b/g,'road').replace(/\bst\b/g,'street').replace(/\bave?\b/g,'avenue').replace(/\bdr\b/g,'drive').replace(/\bln\b/g,'line');
 function go(p){v.x=p.x;v.y=p.y;v.s=256*2**17;pin=p;$('list').innerHTML='';$('q').blur();draw()}
-function find(){const words=norm($('q').value).split(' ').filter(Boolean),out=[],names=new Set();
+function find(text=$('q').value){const words=norm(text).split(' ').filter(Boolean),out=[],names=new Set();
  if(words.length)for(const a of areas){
   for(const p of a.addr)if(words.every(w=>norm(p.label).includes(w)))out.push(p);
   for(const f of [...a.ways,...a.places])if(f.n&&!names.has(f.n)&&words.every(w=>norm(f.n).includes(w))){names.add(f.n);out.push({label:f.n,x:f.p?f.p[0]:f.x,y:f.p?f.p[1]:f.y})}}
  return out.slice(0,6)}
 function show(r){$('list').innerHTML='';for(const p of r){const d=document.createElement('div');d.textContent=p.label;d.onclick=()=>go(p);$('list').append(d)}}
 let wait,seq=0;
-async function suggest(){const text=$('q').value.trim(),n=++seq;clearTimeout(wait);const local=find();show(local);
- if(text.length<3||!navigator.onLine)return local;
- try{const j=await(await fetch(`https://photon.komoot.io/api/?limit=6&lat=${latOf(v.y)}&lon=${lonOf(v.x)}&q=${encodeURIComponent(text)}`)).json();
-  if(n!==seq)return local;
-  const web=j.features.map(f=>{const p=f.properties,at=f.geometry.coordinates;return{label:[p.name,[p.housenumber,p.street].filter(Boolean).join(' '),p.city||p.county,p.state].filter(Boolean).join(', '),x:mx(at[0]),y:my(at[1])}});
-  const all=[...local,...web].slice(0,7);show(all);if(!all.length)say('No match found.');return all}catch(e){return local}}
-$('q').oninput=()=>{seq++;clearTimeout(wait);show(find());wait=setTimeout(suggest,350)};
+async function photon(text){const c0=gps||{x:mx(-81.311),y:my(43.887)},lat=latOf(c0.y),lon=lonOf(c0.x);
+ const j=await(await fetch(`https://photon.komoot.io/api/?limit=8&lat=${lat}&lon=${lon}&bbox=${lon-1},${lat-.7},${lon+1},${lat+.7}&q=${encodeURIComponent(text)}`)).json();
+ return j.features.map(f=>{const p=f.properties,at=f.geometry.coordinates;return{label:[[p.housenumber,p.street].filter(Boolean).join(' '),p.name,p.city||p.county].filter(Boolean).join(', '),x:mx(at[0]),y:my(at[1])}}).sort((a,b)=>Math.hypot(a.x-c0.x,a.y-c0.y)-Math.hypot(b.x-c0.x,b.y-c0.y))}
+async function suggest(){const text=$('q').value.trim(),n=++seq;clearTimeout(wait);if(text.length<3){show(find(text));return find(text)}
+ const m=text.match(/^(\d+)\s+(.{3,})$/);let all=find(text);
+ try{if(navigator.onLine)all=[...all,...await photon(text)]}catch(e){}
+ if(!all.length&&m){let road=find(m[2]);try{if(navigator.onLine)road=[...road,...await photon(m[2])]}catch(e){}
+  all=road.map(p=>({...p,label:p.label+' (road only, '+m[1]+' not mapped)'}))}
+ if(n!==seq)return all;all=all.slice(0,6);if(all.length)show(all);else{show([]);say('No local match found.')}return all}
+$('q').oninput=()=>{seq++;clearTimeout(wait);const now=find();if(now.length||!$('q').value)show(now);wait=setTimeout(suggest,350)};
 $('q').onkeydown=async e=>{if(e.key!=='Enter')return;const r=await suggest();if(r.length)go(r[0]);else say(navigator.onLine?'No match found.':'Not in your saved areas.')};
 $('me').onclick=()=>{if(!navigator.geolocation)return say('No location available.');navigator.geolocation.getCurrentPosition(p=>{gps={x:mx(p.coords.longitude),y:my(p.coords.latitude)};v.x=gps.x;v.y=gps.y;draw()},()=>say('Could not get your location.'),{enableHighAccuracy:true})};
 if('serviceWorker'in navigator)navigator.serviceWorker.register('sw.js');
 for(const el of document.querySelectorAll('[data-p]'))el.onclick=()=>{const n=el.dataset.p;if(marks[n])return go(marks[n]);const p=pin||gps;if(!p)return say('Search an address or tap My location first, then tap '+n);marks[n]={x:p.x,y:p.y};try{localStorage.setItem('tpMarks',JSON.stringify(marks))}catch(e){}say(n+' saved');draw()};
 for(const el of document.querySelectorAll('[data-c]'))el.onclick=()=>{const r=areas.flatMap(a=>a.spots||[]).filter(p=>p.c===el.dataset.c);r.sort((a,b)=>Math.hypot(a.x-v.x,a.y-v.y)-Math.hypot(b.x-v.x,b.y-v.y));show(r.slice(0,6));if(!r.length)say('None in your saved areas. Save an area first.')};
-$('saved').onclick=()=>{show(Object.entries(marks).map(([n,m])=>({label:n,x:m.x,y:m.y})));if(!Object.keys(marks).length)say('Nothing saved yet. Tap Home or Work to save a place.')};
-$('explore').onclick=()=>$('list').innerHTML='';
-$('dir').onclick=()=>{if(!pin)return say('Search for a place first.');window.location.href=`https://maps.apple.com/?daddr=${latOf(pin.y)},${lonOf(pin.x)}`};
+let route=null,watch;
+const meters=(a,b)=>Math.hypot(a.x-b.x,a.y-b.y)*40075016*Math.cos(latOf(a.y)*Math.PI/180);
+const far=m=>m<950?Math.round(m/10)*10+' m':(m/1000).toFixed(1)+' km';
+function panel(){const el=$('route');el.innerHTML='';if(!route)return;const h=document.createElement('button');h.textContent='✕ End';el.append(h);
+ h.onclick=()=>{route=null;navigator.geolocation.clearWatch(watch);$('bar').style.display='';panel();draw()};
+ for(const t of [route.sum,...route.steps.map(s=>s.t+(gps?' · in '+far(meters(gps,s)):''))].slice(0,30)){const d=document.createElement('div');d.textContent=t;el.append(d)}}
+$('dir').onclick=()=>{if(!pin)return say('Search for a place first.');if(!navigator.geolocation)return say('No location available.');say('Finding your route…',1);
+ navigator.geolocation.getCurrentPosition(async p=>{gps={x:mx(p.coords.longitude),y:my(p.coords.latitude)};
+  try{const j=await(await fetch(`https://router.project-osrm.org/route/v1/driving/${p.coords.longitude},${p.coords.latitude};${lonOf(pin.x)},${latOf(pin.y)}?overview=full&geometries=geojson&steps=true`)).json(),R=j.routes[0];
+   route={p:R.geometry.coordinates.flatMap(g=>[mx(g[0]),my(g[1])]),sum:`${far(R.distance)} · about ${Math.round(R.duration/60)} min`,
+    steps:R.legs[0].steps.slice(1).map(s=>({x:mx(s.maneuver.location[0]),y:my(s.maneuver.location[1]),t:s.maneuver.type==='arrive'?'Arrive':[s.maneuver.type==='turn'?'Turn':'Continue',s.maneuver.modifier,s.name&&'onto '+s.name].filter(Boolean).join(' ')}))};
+   const xs=[gps.x,pin.x],ys=[gps.y,pin.y];v.x=(xs[0]+xs[1])/2;v.y=(ys[0]+ys[1])/2;v.s=Math.min(256*2**16,innerWidth*.7/Math.max(Math.abs(xs[0]-xs[1]),1e-7),innerHeight*.4/Math.max(Math.abs(ys[0]-ys[1]),1e-7));
+   say('');$('bar').style.display='none';panel();draw();
+   watch=navigator.geolocation.watchPosition(q=>{if(!route)return;gps={x:mx(q.coords.longitude),y:my(q.coords.latitude)};if(route.steps.length>1&&meters(gps,route.steps[0])<40)route.steps.shift();panel();draw()},()=>{},{enableHighAccuracy:true})}
+  catch(e){say('Could not get a route. Check your signal.')}},()=>say('Allow location to get directions.'),{enableHighAccuracy:true})};
 onresize=size;size();addEventListener('online',draw);addEventListener('offline',draw);
 </script>
